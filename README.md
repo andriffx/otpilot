@@ -59,6 +59,12 @@ docker compose -p otpilot-external --env-file .env.external -f compose.external.
 docker compose -p otpilot-external --env-file .env.external -f compose.external.yaml up -d
 ```
 
+#### Deploy lewat Dockhand
+
+Pilih `compose.external.yaml` sebagai Compose path jika membuat stack **From Git**, atau tempel isi file itu ke editor Compose. Di tab **Environment**, masukkan `OTPILOT_IMAGE`, `OTPILOT_URL`, `OTPILOT_ADMIN_HASH`, `OTPILOT_KEY`, `DATABASE_URL`, dan `REDIS_URL`. Tambahkan variabel Gmail, Microsoft, atau IMAP sesuai provider yang dipakai. Tandai variabel rahasia dengan ikon kunci. Isi hash bcrypt apa adanya di editor nilai, termasuk karakter `$`.
+
+Compose eksternal meneruskan variabel dari Dockhand langsung ke setiap layanan. Deploy dari terminal tetap memakai `--env-file .env.external` seperti pada contoh di atas. [Panduan environment Dockhand](https://dockhand.pro/manual/#environment-variables)
+
 #### Pindah dari PostgreSQL bawaan ke MySQL
 
 Siapkan `.env.external` seperti di atas. Gunakan `OTPILOT_KEY` dari instalasi lama agar OTPilot dapat membuka kembali kredensial Gmail yang telah dienkripsi. Pastikan database tujuan belum berisi data OTPilot.
