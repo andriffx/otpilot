@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { compare } from "bcryptjs";
+import { storedAdminPassword, viewerCredential } from "./access-store.ts";
 import { cache } from "./store.ts";
 import { redisKey } from "./storage-config.ts";
 
@@ -38,8 +39,14 @@ export async function rateLimit(key: string, limit: number, period: number) {
   return Number(result) <= limit;
 }
 
-export async function passwordMatches(password: string) {
-  const digest = process.env.OTPILOT_ADMIN_HASH;
+export const adminUsername = () => process.env.OTPILOT_ADMIN_USER ?? "admin";
+
+export async function adminPasswordHash() {
+  return await storedAdminPassword() ?? process.env.OTPILOT_ADMIN_HASH;
+}
+
+export async function passwordMatches(password: string, suppliedHash?: string) {
+  const digest = suppliedHash ?? await adminPasswordHash();
   return Boolean(digest && Buffer.byteLength(password) <= 72 && await compare(password, digest));
 }
 
@@ -86,9 +93,41 @@ export const cookieOptions = () => ({ httpOnly: true, secure: origin().startsWit
 
 export function sessionKey(value: string) { return redisKey(`session:${hash(value)}`); }
 
+export type SessionUser =
+  | { role: "admin"; username: string }
+  | { role: "viewer"; username: string; accountIds: string[] };
+
+export function sessionValue(role: SessionUser["role"], username: string, digest: string) {
+  return JSON.stringify({ role, username, version: hash(digest) });
+}
+
+export function matchesSessionPassword(version?: string, digest?: string) {
+  return Boolean(digest && version === hash(digest));
+}
+
+export async function sessionUser(value?: string): Promise<SessionUser | null> {
+  if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return null;
+  try {
+    const saved = await (await cache()).get(sessionKey(value));
+    if (!saved) return null;
+    if (saved === "admin") {
+      const rotated = await storedAdminPassword();
+      return process.env.OTPILOT_ADMIN_HASH && !rotated ? { role: "admin", username: adminUsername() } : null;
+    }
+    const { role, username, version } = JSON.parse(saved) as { role: string; username: string; version: string };
+    if (role === "admin" && username === adminUsername() && matchesSessionPassword(version, await adminPasswordHash())) {
+      return { role, username };
+    }
+    if (role === "viewer" && /^[a-z0-9._-]{3,40}$/.test(username)) {
+      const viewer = await viewerCredential(username);
+      if (viewer && matchesSessionPassword(version, viewer.passwordHash)) return { role, username, accountIds: viewer.accountIds };
+    }
+    return null;
+  } catch { return null; }
+}
+
 export async function authorized(value?: string) {
-  return Boolean(value && /^[A-Za-z0-9_-]{43}$/.test(value) &&
-    await cache().then((client) => client.exists(sessionKey(value))).catch(() => false));
+  return (await sessionUser(value))?.role === "admin";
 }
 
 export function json(data: unknown, status = 200) {

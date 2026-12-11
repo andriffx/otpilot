@@ -15,6 +15,8 @@ import { detectOtp, latestOtp } from "../../lib/otp";
 import { oauthProblem } from "../../lib/oauth-result";
 import { Badge, Button, cn, Input } from "./ui";
 import { WorkspaceSelect } from "./workspace-select";
+import { AdminAccess } from "./admin-access";
+import { request } from "./request";
 
 const nav = [
   { name: "Overview", icon: LayoutDashboard },
@@ -77,16 +79,6 @@ function Empty({ icon: Icon = Inbox, title, children }: { icon?: LucideIcon; tit
   return <div className="empty"><span className="empty-icon"><Icon size={22} /></span><strong>{title}</strong>{children && <p>{children}</p>}</div>;
 }
 
-async function request<T>(url: string, data?: object): Promise<T> {
-  const response = await fetch(url, {
-    cache: "no-store",
-    ...(data && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Something went wrong. Try again.");
-  return result;
-}
-
 export function Brand({ name = "OTPilot" }: { name?: string }) {
   return <div className="brand"><span className="brand-icon"><Image src="/otpilot-logo.png" alt="" width={34} height={34} unoptimized /></span><span>{name}</span></div>;
 }
@@ -94,7 +86,7 @@ export function Brand({ name = "OTPilot" }: { name?: string }) {
 export function Login({ connection }: { connection?: string }) {
   const form = useForm<{ username: string; password: string; totp: string }>();
   const [error, setError] = useState(oauthProblem(connection));
-  return <main className="login-page"><section className="panel login-panel"><Brand /><h1>Sign in</h1><p>Access your private OTPilot workspace.</p>
+  return <main className="login-page"><section className="panel login-panel"><Brand /><h1>Sign in</h1><p>Sign in to access verification codes.</p>
     <form className="fields" onSubmit={form.handleSubmit(async (data) => {
       setError("");
       try { await request("/api/session", data); window.location.reload(); } catch (error) { setError((error as Error).message); }
@@ -485,7 +477,10 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
           {!data.logs.some((log) => `${log.event} ${log.detail}`.toLowerCase().includes(activityFilter.toLowerCase())) && <Empty icon={Activity} title="No matching activity" />}
         </div></section>}
 
-        {page === "Settings" && <SettingsPanel settings={data.settings} working={working} onSave={(settings) => void mutate({ op: "settings", settings }, "Settings saved.", false)} />}
+        {page === "Settings" && <>
+          <SettingsPanel settings={data.settings} working={working} onSave={(settings) => void mutate({ op: "settings", settings }, "Settings saved.", false)} />
+          {!demo && <AdminAccess accounts={data.accounts} />}
+        </>}
       </main>
     </div>
 

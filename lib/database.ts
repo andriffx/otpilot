@@ -90,3 +90,9 @@ export function db() {
 export function closeDatabase() {
   return database?.close();
 }
+
+export function isDuplicateKey(error: unknown) {
+  const cause = error instanceof Error ? error.cause ?? error : error;
+  return typeof cause === "object" && cause !== null && "code" in cause &&
+    (cause.code === "23505" || cause.code === "ER_DUP_ENTRY");
+}

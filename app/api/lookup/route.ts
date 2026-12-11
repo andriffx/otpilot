@@ -1,9 +1,25 @@
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { audit, cache, isDemo, mailbox, newestMessage, settings } from "../../../lib/store";
+import { audit, cache, isDemo, mailbox, mailboxByEmail, newestMessage, settings } from "../../../lib/store";
 import { redisKey } from "../../../lib/storage-config";
-import { authorized, json, rateLimit, sessionCookie } from "../../../lib/security";
+import { authorized, hash, json, rateLimit, sameOrigin, sessionCookie, sessionUser } from "../../../lib/security";
+import type { Account } from "../../../lib/model";
+
+async function latestCode(account: Account, service: string, after: number, viewer?: string) {
+  if (!account.enabled || account.provider === "Proton Mail" || account.status === "Disconnected") return null;
+  const row = await newestMessage(account.id, service, after, Date.now());
+  if (!row) return null;
+  const expiresAt = Math.min(row.value.expiresAt, row.received_at + (await settings()).retention * 1000);
+  if (expiresAt <= Date.now()) return null;
+  const redis = await cache();
+  const code = row.value.ambiguous ? null : await redis.get(redisKey(`otp:${row.id}`));
+  const auditKey = viewer ? `audit:lookup:${row.id}:${hash(viewer)}` : `audit:lookup:${row.id}`;
+  if (code && await redis.set(redisKey(auditKey), "1", { NX: true, EX: 15 })) {
+    await audit("Authorized OTP access", viewer ? `${viewer} · ${account.email}` : account.email);
+  }
+  return expiresAt > Date.now() ? { ...row.value, expiresAt, code } : null;
+}
 
 export async function GET(request: Request) {
   await connection();
@@ -17,16 +33,23 @@ export async function GET(request: Request) {
     if (!id.success || !Number.isSafeInteger(after) || after < 0 || service.length > 80) return json({ error: "Invalid lookup." }, 400);
     const account = await mailbox(id.data);
     if (!account) return json({ error: "Account not found." }, 404);
-    if (!account.enabled || ["Proton Mail"].includes(account.provider) || account.status === "Disconnected") return json(null);
-    const now = Date.now();
-    const row = await newestMessage(id.data, service, after, now);
-    if (!row) return json(null);
-    const expiresAt = Math.min(row.value.expiresAt, row.received_at + (await settings()).retention * 1000);
-    if (expiresAt <= Date.now()) return json(null);
-    const code = row.value.ambiguous ? null : await (await cache()).get(redisKey(`otp:${row.id}`));
-    if (code && await (await cache()).set(redisKey(`audit:lookup:${row.id}`), "1", { NX: true, EX: 15 })) {
-      await audit("Authorized OTP access", account.email);
-    }
-    return expiresAt > Date.now() ? json({ ...row.value, expiresAt, code }) : json(null);
+    return json(await latestCode(account, service, after));
+  } catch { return json({ error: "Verification codes are temporarily unavailable." }, 503); }
+}
+
+export async function POST(request: Request) {
+  try {
+    if (isDemo()) return json({ error: "Live workspace is disabled." }, 404);
+    if (!sameOrigin(request)) return json({ error: "Request origin is not allowed." }, 403);
+    const user = await sessionUser((await cookies()).get(sessionCookie)?.value);
+    if (user?.role !== "viewer") return json({ error: "Sign in as a view-only user to continue." }, 401);
+    if (!await rateLimit(`lookup:viewer:${hash(user.username)}`, 30, 60)) return json({ error: "Too many requests." }, 429);
+    const input = z.object({ email: z.string().trim().toLowerCase().max(254).pipe(z.email()) })
+      .safeParse(await request.json().catch(() => null));
+    if (!input.success) return json({ error: "Enter a valid email address." }, 400);
+    const account = await mailboxByEmail(input.data.email);
+    if (!account || !user.accountIds.includes(account.id)) return json({ error: "This email is unavailable to your account." }, 404);
+    const result = await latestCode(account, "", 0, user.username);
+    return json(result?.code ? { code: result.code, expiresAt: result.expiresAt } : null);
   } catch { return json({ error: "Verification codes are temporarily unavailable." }, 503); }
 }

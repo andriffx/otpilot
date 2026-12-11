@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { createClient } from "redis";
-import { closeDatabase, db, type Query } from "./database.ts";
+import { closeDatabase, db, isDuplicateKey, type Query } from "./database.ts";
 import { defaults, type Account, type Dashboard, type Log, type Message, type Rule, type Settings } from "./model.ts";
 import { redisKey } from "./storage-config.ts";
 
@@ -61,8 +61,8 @@ export async function saveSettings(value: Settings) {
   await db().query(sql`insert into settings (id, value) values ('app', ${encoded}) ${upsert("value", encoded)}`);
 }
 
-export async function audit(event: string, detail: string) {
-  await db().query(sql`insert into activity_logs (id, event, detail, time) values (${randomUUID()}, ${event}, ${detail}, ${Date.now()})`);
+export async function audit(event: string, detail: string, query = db().query) {
+  await query(sql`insert into activity_logs (id, event, detail, time) values (${randomUUID()}, ${event}, ${detail}, ${Date.now()})`);
 }
 
 export async function changed() {
@@ -116,6 +116,10 @@ export async function mailbox(id: string) {
   return (await db().query<{ value: Account }>(sql`select value from accounts where id = ${id}`))[0]?.value;
 }
 
+export async function mailboxByEmail(email: string) {
+  return (await db().query<{ value: Account }>(sql`select value from accounts where email = ${email}`))[0]?.value;
+}
+
 async function lockMailbox(query: Query, id: string) {
   return (await query<{ value: Account }>(sql`select value from accounts where id = ${id} for update`))[0]?.value;
 }
@@ -143,8 +147,7 @@ export async function addMailbox(account: Account) {
     await db().query(sql`insert into accounts (id, email, value) values (${account.id}, ${account.email}, ${JSON.stringify(account)})`);
     return true;
   } catch (error) {
-    const cause = error instanceof Error ? error.cause ?? error : error;
-    if (typeof cause === "object" && cause && "code" in cause && (cause.code === "23505" || cause.code === "ER_DUP_ENTRY")) return false;
+    if (isDuplicateKey(error)) return false;
     throw error;
   }
 }

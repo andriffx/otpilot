@@ -1,6 +1,6 @@
 # OTPilot
 
-OTPilot adalah ruang kerja privat untuk menemukan pesan verifikasi terbaru dari kotak masuk yang kamu kelola. Dasbor menampilkan metadata pesan. Kode hanya ditampilkan saat administrator yang berwenang membuka **OTP Lookup** untuk kotak masuk yang dipilih.
+OTPilot adalah ruang kerja privat untuk menemukan pesan verifikasi terbaru dari kotak masuk yang kamu kelola. Admin punya akses ke dasbor. Pengguna view-only bisa mencari kode dari kotak masuk yang diizinkan admin.
 
 ## Demo lokal
 
@@ -19,7 +19,7 @@ Jalankan perintah berikut dari folder OTPilot.
     npm run setup
     docker compose up -d --build
 
-Saat menjalankan `npm run setup`, ketik kata sandi admin dua kali. Gunakan minimal 8 karakter dengan panjang maksimal 72 byte. Ketikan disembunyikan di terminal. Skrip menyimpan hash bcrypt di `.env`, mengisi konfigurasi database dan Redis yang masih kosong, serta membuat kunci enkripsi jika belum ada. Jalankan ulang `npm run setup` untuk mengganti kata sandi tanpa mengganti kunci enkripsi dan pengaturan provider yang sudah diisi.
+Saat menjalankan `npm run setup` untuk instalasi awal dari repo, ketik kata sandi admin dua kali. Gunakan minimal 8 karakter dengan panjang maksimal 72 byte. Ketikan disembunyikan di terminal. Skrip menyimpan hash bcrypt di `.env`, mengisi konfigurasi database dan Redis yang masih kosong, serta membuat kunci enkripsi jika belum ada.
 
 Buka http://localhost:3000 dan login dengan nama pengguna `admin` serta kata sandi yang kamu masukkan tadi. Jika `OTPILOT_ADMIN_USER` atau `OTPILOT_URL` sudah diatur di `.env`, gunakan nilai tersebut. Periksa status layanan dengan perintah berikut.
 
@@ -93,6 +93,13 @@ Siapkan `.env.external` seperti di atas. Gunakan `OTPILOT_KEY` dari instalasi la
    ```bash
    docker compose -p otpilot-external --env-file .env.external -f compose.external.yaml up -d
    ```
+
+## Password admin dan pengguna view-only
+
+- Buka **Settings → Change admin password**, lalu isi password lama dan password baru. Password baru disimpan dalam bentuk hash di database dan tetap berlaku setelah redeploy selama database yang sama digunakan. Setelah diganti, semua sesi admin perlu login ulang. `OTPILOT_ADMIN_HASH` dipakai untuk login awal.
+- Buka **Settings → View-only users**. Isi username dan password pengguna (minimal 8 karakter), centang email yang boleh diakses, lalu konfirmasi dengan password admin dan klik **Add user**.
+- Pengguna login di alamat OTPilot yang sama. Di halaman **OTP Lookup**, masukkan alamat email yang diizinkan dan klik **Look up code**. Kode aktif terbaru tampil di bawah kolom pencarian.
+- Untuk mencabut akses, klik **Revoke** di samping username dan konfirmasi dengan password admin.
 
 ## Menghubungkan kotak masuk
 
