@@ -108,8 +108,8 @@ Tambahkan alamat email dan penyedia melalui **Email Accounts**, lalu hubungkan a
 | Penyedia | Konfigurasi yang diperlukan |
 | --- | --- |
 | Gmail | Gunakan satu klien OAuth web untuk semua akun Gmail. Ikuti [tutorial konfigurasi Gmail](#konfigurasi-gmail-untuk-beberapa-akun). |
-| Outlook / Hotmail | Daftarkan aplikasi web Microsoft Entra untuk tipe akun yang digunakan. Isi `MICROSOFT_CLIENT_ID` dan `MICROSOFT_CLIENT_SECRET`. Daftarkan URI pengalihan yang sama. Siapkan izin delegasi `Mail.Read` dan `User.Read`, lalu izinkan akses offline. |
-| Yahoo Mail | Buat kata sandi aplikasi di Yahoo dan masukkan saat menghubungkan akun. OTPilot membuka kotak masuk melalui IMAP dengan TLS. |
+| Outlook / Hotmail | Gunakan satu aplikasi web Microsoft Entra untuk semua akun Outlook. Ikuti [tutorial konfigurasi Outlook dan Hotmail](#konfigurasi-outlook-dan-hotmail). |
+| Yahoo Mail | Buat kata sandi aplikasi untuk setiap akun Yahoo. Ikuti [tutorial konfigurasi Yahoo Mail](#konfigurasi-yahoo-mail). |
 | Custom IMAP | Isi `OTPILOT_IMAP_HOSTS` dengan daftar nama host yang diizinkan, dipisahkan koma. Masukkan nama host dan kata sandi aplikasi saat menghubungkan akun. Koneksi menggunakan TLS pada port 993. |
 | Proton Mail | Tambahkan akun dan pilih **Open inbox** untuk membuka webmail resmi Proton. Akses kotak masuk dilakukan secara manual. |
 
@@ -167,6 +167,60 @@ Jika stack dijalankan dengan nama proyek atau file env khusus, pakai lagi opsi `
 2. Klik **Connect** pada akun yang baru ditambahkan, konfirmasi kata sandi admin OTPilot, lalu klik **Connect mailbox**.
 3. Di halaman Google, pilih alamat Gmail yang sama dengan akun yang tadi ditambahkan dan setujui akses baca. Setelah kembali ke OTPilot, periksa apakah status akun sudah **Connected**.
 4. Ulangi tiga langkah ini untuk alamat Gmail lainnya. Gunakan proyek Google Cloud dan klien OAuth yang sama. [Panduan OAuth Gmail](https://developers.google.com/workspace/gmail/api/auth/web-server)
+
+### Konfigurasi Outlook dan Hotmail
+
+Satu aplikasi Microsoft Entra cukup untuk beberapa kotak masuk Outlook atau Hotmail. Masing-masing akun memberi izin saat dihubungkan ke OTPilot.
+
+#### 1. Daftarkan aplikasi di Microsoft Entra
+
+1. Buka **Microsoft Entra admin center → App registrations → New registration**, lalu beri nama `OTPilot`.
+2. Pada **Supported account types**, pilih opsi yang mendukung **akun organisasi Microsoft Entra dan akun Microsoft pribadi**, termasuk Outlook.com dan Hotmail. Pilihan ini sesuai dengan endpoint `/common` yang dipakai OTPilot. Jika sudah mendaftarkan app dengan **Personal Microsoft accounts only**, ubah `signInAudience` di **Manifest** menjadi `AzureADandPersonalMicrosoftAccount`. [Panduan tipe akun Microsoft Entra](https://learn.microsoft.com/en-us/entra/identity-platform/howto-modify-supported-accounts)
+3. Di **Authentication**, tambahkan platform **Web** dan daftarkan nilai `OTPILOT_URL` ditambah `/api/oauth` sebagai **Redirect URI**. Jika OTPilot dibuka lewat `https://otpilot.example.com`, gunakan `https://otpilot.example.com/api/oauth`. [Panduan Redirect URI](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url)
+4. Di **API permissions → Add a permission → Microsoft Graph → Delegated permissions**, tambahkan `Mail.Read` dan `User.Read`. OTPilot juga meminta `offline_access` saat menghubungkan akun agar worker bisa memperbarui token. [Izin Microsoft Graph](https://learn.microsoft.com/en-us/graph/permissions-reference) · [Akses offline](https://learn.microsoft.com/en-us/entra/identity-platform/scopes-oidc#the-offline_access-scope)
+
+#### 2. Masukkan Client ID dan Secret ke OTPilot
+
+1. Dari halaman **Overview** aplikasi Entra, salin **Application (client) ID**.
+2. Buka **Certificates & secrets → Client secrets → New client secret**. Salin kolom **Value** saat muncul. Nilai ini hanya ditampilkan saat secret dibuat. [Panduan Client Secret](https://learn.microsoft.com/en-us/entra/msal/dotnet/advanced/exceptions/confidential-client-troubleshoot)
+3. Di **Dockhand → stack OTPilot → Environment**, isi kedua variabel berikut, tandai secret dengan ikon kunci, lalu **redeploy** stack.
+
+   ```dotenv
+   MICROSOFT_CLIENT_ID=isi_application_client_id
+   MICROSOFT_CLIENT_SECRET=isi_value_client_secret
+   ```
+
+   Untuk Compose dari terminal, simpan nilai tersebut di file environment yang dipakai stack. Jika menggunakan `compose.external.yaml`, jalankan perintah berikut dengan file dan nama proyek yang sama seperti saat deploy.
+
+   ```bash
+   docker compose -p otpilot-external --env-file .env.external -f compose.external.yaml up -d web worker
+   ```
+
+#### 3. Hubungkan akun Outlook
+
+1. Buka **Email Accounts → Add account**, isi alamat Outlook atau Hotmail, lalu pilih provider **Outlook**.
+2. Klik **Connect**, isi kata sandi admin OTPilot, lalu klik **Connect mailbox**.
+3. Pilih akun Microsoft dengan alamat yang sama dan setujui izin akses. Setelah kembali ke OTPilot, cek status **Connected**. Ulangi langkah ini untuk setiap akun.
+
+#### Jika koneksi gagal
+
+| Pesan | Yang perlu dicek |
+| --- | --- |
+| `invalid_request` dengan pesan tentang `userAudience` dan `/common` | Cek `signInAudience` di aplikasi Entra yang Client ID-nya dipakai OTPilot. Gunakan `AzureADandPersonalMicrosoftAccount`. |
+| `connection=token` dan log web mencatat `status: 401` | Cocokkan Client ID dengan aplikasi Entra tempat secret dibuat. Isi `MICROSOFT_CLIENT_SECRET` dengan kolom **Value** dari secret yang masih aktif. Jika hanya punya **Secret ID** atau secret sudah kedaluwarsa, buat secret baru, perbarui environment, redeploy, lalu klik **Connect** lagi. |
+
+### Konfigurasi Yahoo Mail
+
+OTPilot memakai IMAP melalui TLS ke `imap.mail.yahoo.com:993`. Cukup buat kata sandi aplikasi per akun Yahoo dan masukkan dari dashboard OTPilot. Konfigurasi host sudah tersedia saat memilih provider **Yahoo Mail**.
+
+1. Masuk ke [Yahoo Account Security](https://login.yahoo.com/account/security) dengan akun Yahoo yang ingin dihubungkan. Di **External connections**, klik **Create app password**, beri nama `OTPilot`, lalu salin kata sandi aplikasi yang ditampilkan. [Panduan kata sandi aplikasi Yahoo](https://help.yahoo.com/kb/SLN15241.html)
+2. Di OTPilot, buka **Email Accounts → Add account**. Isi alamat Yahoo lengkap, lalu pilih provider **Yahoo Mail**.
+3. Klik **Connect** pada akun tersebut. Masukkan kata sandi admin OTPilot untuk konfirmasi dan tempel kata sandi aplikasi dari Yahoo di **Mailbox app password**.
+4. Klik **Connect mailbox** dan cek status **Connected**. Ulangi langkahnya untuk akun Yahoo lain dengan kata sandi aplikasi dari masing-masing akun.
+
+Jika **Create app password** tidak muncul, buka **Account Security** lewat jendela biasa di browser yang sudah kamu gunakan untuk login ke Yahoo selama beberapa hari berturut-turut. Yahoo membatasi fitur ini pada akun tertentu. Jika opsi tetap tidak tersedia, akun tersebut belum bisa dihubungkan lewat integrasi Yahoo di OTPilot. [Ketersediaan kata sandi aplikasi menurut Yahoo](https://ca.help.yahoo.com/kb/new-yahoo-mail/learn-generate-third-party-passwords-sln15241.html)
+
+Jika autentikasi gagal, cek alamat Yahoo dan buat ulang kata sandi aplikasi dari akun yang sama bila perlu. Jika koneksi mengalami timeout, cek apakah kontainer web dan worker dapat mengakses `imap.mail.yahoo.com` lewat TCP port `993`.
 
 ### Uji pencarian kode OTP
 
