@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { addViewer, readViewers, removeViewer } from "../../../lib/access-store";
 import { viewerMutation } from "../../../lib/access-validation";
 import { adminUsername, authorized, json, passwordMatches, rateLimit, sameOrigin, sessionCookie } from "../../../lib/security";
-import { audit, isDemo, mailbox } from "../../../lib/store";
+import { audit, isDemo, readMailboxes } from "../../../lib/store";
 
 export async function GET() {
   await connection();
@@ -27,8 +27,9 @@ export async function POST(request: Request) {
     if (action.op === "add") {
       if (action.username === adminUsername().toLowerCase()) return json({ error: "This username is reserved for the administrator." }, 409);
       const accountIds = [...new Set(action.accountIds)];
-      const accounts = await Promise.all(accountIds.map(mailbox));
-      if (accounts.some((account) => !account || account.provider === "Proton Mail")) {
+      const accounts = await readMailboxes();
+      const allowedIds = new Set(accounts.filter(({ provider }) => provider !== "Proton Mail").map(({ id }) => id));
+      if (accountIds.some((id) => !allowedIds.has(id))) {
         return json({ error: "Choose an existing account with OTP synchronization." }, 400);
       }
       const created = await addViewer({ username: action.username, accountIds, passwordHash: await bcryptHash(action.password, 12) });

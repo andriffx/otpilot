@@ -39,6 +39,9 @@ function ViewerAccounts({ accounts }: { accounts: Account[] }) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [selected, setSelected] = useState(new Set<string>());
+  const selectedCount = accounts.filter(({ id }) => selected.has(id)).length;
+  const allSelected = selectedCount === accounts.length;
   const busy = adding || remove.formState.isSubmitting;
   useEffect(() => {
     let active = true;
@@ -62,6 +65,7 @@ function ViewerAccounts({ accounts }: { accounts: Account[] }) {
         adminPassword: data.get("adminPassword"), accountIds: data.getAll("accountIds"),
       }));
       form.reset();
+      setSelected(new Set());
       setNotice("View-only user added.");
     } catch (error) { setError((error as Error).message); }
     finally { setAdding(false); }
@@ -72,11 +76,28 @@ function ViewerAccounts({ accounts }: { accounts: Account[] }) {
     {accounts.length ? <form className="fields" onSubmit={addViewer}>
       <label>Username<Input name="username" autoComplete="off" minLength={3} maxLength={40} required /></label>
       <label>User password <small>At least 8 characters</small><Input type="password" name="password" minLength={8} autoComplete="new-password" required /></label>
-      <fieldset className="grid max-h-48 gap-2 overflow-auto rounded-md border border-border px-3 py-2">
+      <fieldset className="grid gap-2 rounded-md border border-border px-3 py-2">
         <legend className="px-1 text-sm">Allowed email accounts</legend>
-        {accounts.map((account) => <label className="check wrap-anywhere" key={account.id}>
-          <input type="checkbox" name="accountIds" value={account.id} />{account.email}
-        </label>)}
+        <label className="check border-b border-border pb-2">
+          <input type="checkbox" checked={allSelected}
+            ref={(input) => { if (input) input.indeterminate = selectedCount > 0 && !allSelected; }}
+            onChange={(event) => setSelected(new Set(event.target.checked ? accounts.map(({ id }) => id) : []))} />
+          Select all
+        </label>
+        <div className="grid max-h-48 gap-2 overflow-auto">
+          {accounts.map((account) => <label className="check wrap-anywhere" key={account.id}>
+            <input type="checkbox" name="accountIds" value={account.id} checked={selected.has(account.id)}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setSelected((previous) => {
+                  const next = new Set(previous);
+                  if (checked) next.add(account.id);
+                  else next.delete(account.id);
+                  return next;
+                });
+              }} />{account.email}
+          </label>)}
+        </div>
       </fieldset>
       <label>Confirm administrator password<Input type="password" name="adminPassword" autoComplete="current-password" required /></label>
       <div><Button type="submit" variant="primary" disabled={busy || !viewers}>Add user</Button></div>

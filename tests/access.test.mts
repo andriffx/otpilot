@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { passwordChange, viewerMutation } from "../lib/access-validation.ts";
 import { hash, matchesSessionPassword } from "../lib/security.ts";
@@ -15,6 +16,12 @@ test("new viewer permissions must identify real mailbox records", () => {
   assert.equal(viewerMutation.safeParse(input).success, false);
   const valid = viewerMutation.parse({ ...input, accountIds: ["6979afc6-aa15-4d5c-9d55-dd7e5abb6c61"] });
   assert.equal(valid.username, "viewer.name");
+});
+
+test("viewer grants accept selections larger than 100 accounts", () => {
+  const accountIds = Array.from({ length: 101 }, () => randomUUID());
+  const input = { op: "add", username: "viewer", password: "Viewpass1", adminPassword: "Adminpass1", accountIds };
+  assert.deepEqual(viewerMutation.parse(input), input);
 });
 
 test("sessions must match the current credential version after rotation", () => {

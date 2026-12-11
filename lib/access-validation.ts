@@ -12,6 +12,6 @@ export const passwordChange = z.object({ currentPassword, newPassword }).refine(
 
 export const viewerMutation = z.discriminatedUnion("op", [
   z.object({ op: z.literal("add"), username, password: newPassword, adminPassword: currentPassword,
-    accountIds: z.array(z.uuid()).min(1, "Choose at least one email account.").max(100) }),
+    accountIds: z.array(z.uuid()).min(1, "Choose at least one email account.") }),
   z.object({ op: z.literal("remove"), username, adminPassword: currentPassword }),
 ]);

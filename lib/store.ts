@@ -82,9 +82,13 @@ export async function removeRule(id: string) {
   await db().query(sql`delete from rules where id = ${id}`);
 }
 
+export async function readMailboxes() {
+  return (await db().query<{ value: Account }>(sql`select value from accounts order by email`)).map((row) => row.value);
+}
+
 export async function readDashboard(): Promise<Dashboard> {
-  const [accountRows, rules, messageRows, logs, config, groups, worker] = await Promise.all([
-    db().query<{ value: Account }>(sql`select value from accounts order by email`),
+  const [accounts, rules, messageRows, logs, config, groups, worker] = await Promise.all([
+    readMailboxes(),
     readRules(),
     db().query<{ value: Message }>(sql`select value from messages order by received_at desc limit 75`),
     db().query<Log>(sql`select id, time, event, detail from activity_logs order by time desc limit 100`),
@@ -92,7 +96,7 @@ export async function readDashboard(): Promise<Dashboard> {
     db().query<{ name: string }>(sql`select name from email_groups order by name`),
     cache().then((client) => client.exists(redisKey("worker:heartbeat"))).then(Boolean).catch(() => false),
   ]);
-  return { accounts: accountRows.map((row) => row.value), rules, messages: messageRows.map((row) => row.value),
+  return { accounts, rules, messages: messageRows.map((row) => row.value),
     logs, settings: config, groups: groups.map((row) => row.name), worker };
 }
 
