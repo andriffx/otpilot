@@ -7,6 +7,7 @@ import {
   Sun, Unplug, X, Zap, type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { type Account, type Dashboard, type Lookup, type Message, type Rule, type Settings, providers } from "../../lib/model";
@@ -104,6 +105,11 @@ export function Login({ connection }: { connection?: string }) {
       {error && <p role="alert" className="form-error">{error}</p>}
       <Button variant="primary" type="submit" disabled={form.formState.isSubmitting}>Sign in <ArrowRight size={16} /></Button>
     </form>
+    <nav aria-label="Informasi OTPilot" lang="id" className="mt-5 flex flex-wrap gap-x-3 gap-y-2 border-t border-border pt-4 text-xs text-muted-foreground">
+      <Link href="/about" className="underline underline-offset-4">Tentang</Link>
+      <Link href="/privacy" className="underline underline-offset-4">Privasi</Link>
+      <Link href="/terms" className="underline underline-offset-4">Ketentuan</Link>
+    </nav>
   </section></main>;
 }
 

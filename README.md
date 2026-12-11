@@ -117,6 +117,14 @@ Tambahkan alamat email dan penyedia melalui **Email Accounts**, lalu hubungkan a
 
    Di **Branding → App logo**, unggah [logo OTPilot (PNG 120 × 120)](public/otpilot-logo.png). Untuk aplikasi External yang sudah dipublikasikan, Google memerlukan verifikasi agar logo tampil di layar persetujuan. [Panduan branding Google](https://support.google.com/cloud/answer/15549049)
 
+   Untuk tautan **App Domain**, gunakan halaman OTPilot yang bisa dibuka tanpa login pada domain HTTPS instalasimu.
+
+   | Kolom di Google Auth Platform | URL pada domain OTPilot |
+   | --- | --- |
+   | Application home page | `https://otpilot.example.com/about` |
+   | Application privacy policy link | `https://otpilot.example.com/privacy` |
+   | Application terms of service link | `https://otpilot.example.com/terms` |
+
 3. Jika aplikasi berstatus **Testing**, tambahkan semua alamat Gmail yang akan dipakai ke **Audience → Test users**. Untuk contoh lima akun, tambahkan kelima alamat ke daftar **Test users** pada proyek yang sama.
 4. Di **Data Access**, tambahkan scope `https://www.googleapis.com/auth/gmail.readonly`.
 5. Di **Clients**, pilih **Create client → Web application**. Masukkan URI callback di **Authorized redirect URIs**. Gunakan nilai `OTPILOT_URL` yang ditambah `/api/oauth`.
