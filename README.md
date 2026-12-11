@@ -65,6 +65,8 @@ Pilih `compose.external.yaml` sebagai Compose path jika membuat stack **From Git
 
 Compose eksternal meneruskan variabel dari Dockhand langsung ke setiap layanan. Deploy dari terminal tetap memakai `--env-file .env.external` seperti pada contoh di atas. [Panduan environment Dockhand](https://dockhand.pro/manual/#environment-variables)
 
+Jika reverse proxy HTTPS berada di mesin lain, isi `OTPILOT_BIND_IP` dengan IP privat VM OTPilot dan `OTPILOT_PORT` dengan port upstream, misalnya `3100`. Arahkan proxy ke IP dan port tersebut, lalu isi `OTPILOT_URL` dengan alamat HTTPS yang dibuka di browser. Secara default, port hanya terikat ke `127.0.0.1`.
+
 #### Pindah dari PostgreSQL bawaan ke MySQL
 
 Siapkan `.env.external` seperti di atas. Gunakan `OTPILOT_KEY` dari instalasi lama agar OTPilot dapat membuka kembali kredensial Gmail yang telah dienkripsi. Pastikan database tujuan belum berisi data OTPilot.

@@ -20,7 +20,7 @@ services:
     <<: *otpilot
     image: "${OTPILOT_IMAGE:?Set OTPILOT_IMAGE to ghcr.io/owner/repo}-web:${OTPILOT_IMAGE_TAG:-latest}"
     ports:
-      - "127.0.0.1:${OTPILOT_PORT:-3000}:3000"
+      - "${OTPILOT_BIND_IP:-127.0.0.1}:${OTPILOT_PORT:-3000}:3000"
     restart: unless-stopped
     depends_on:
       migrate:
