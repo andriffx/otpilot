@@ -1,0 +1,41 @@
+x-otpilot: &otpilot
+  env_file: ${OTPILOT_ENV_FILE:-.env.external}
+  environment:
+    OTPILOT_MODE: live
+    OTPILOT_REDIS_PREFIX: ${OTPILOT_REDIS_PREFIX:-otpilot}
+
+services:
+  web:
+    <<: *otpilot
+    image: "${OTPILOT_IMAGE:?Set OTPILOT_IMAGE to ghcr.io/owner/repo}-web:${OTPILOT_IMAGE_TAG:-latest}"
+    ports:
+      - "127.0.0.1:${OTPILOT_PORT:-3000}:3000"
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
+  worker:
+    <<: *otpilot
+    image: "${OTPILOT_IMAGE:?Set OTPILOT_IMAGE to ghcr.io/owner/repo}-worker:${OTPILOT_IMAGE_TAG:-latest}"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "--input-type=module", "-e", "import {cache} from './lib/store.ts'; import {redisKey} from './lib/storage-config.ts'; const r=await cache(); process.exit(await r.exists(redisKey('worker:heartbeat'))?0:1)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  migrate:
+    <<: *otpilot
+    image: "${OTPILOT_IMAGE:?Set OTPILOT_IMAGE to ghcr.io/owner/repo}-worker:${OTPILOT_IMAGE_TAG:-latest}"
+    command: ["node", "lib/migrate.ts"]
