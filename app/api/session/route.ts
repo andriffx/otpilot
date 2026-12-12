@@ -4,12 +4,12 @@ import { z } from "zod";
 import { rotateAdminPassword, viewerCredential } from "../../../lib/access-store";
 import { passwordChange } from "../../../lib/access-validation";
 import {
-  adminPasswordHash, adminUsername, authorized, checkTotp, cookieOptions, json, passwordMatches,
+  adminPasswordHash, adminUsername, authorized, cookieOptions, json, passwordMatches,
   rateLimit, sameOrigin, sessionCookie, sessionKey, sessionUser, sessionValue, token,
 } from "../../../lib/security";
 import { audit, cache, isDemo, settings } from "../../../lib/store";
 
-const login = z.object({ username: z.string().trim().max(100), password: z.string().max(100), totp: z.string().max(6).default("") });
+const login = z.object({ username: z.string().trim().max(100), password: z.string().max(100) });
 
 export async function POST(request: Request) {
   if (isDemo()) return json({ error: "Live workspace is disabled." }, 404);
@@ -46,11 +46,11 @@ export async function POST(request: Request) {
     const credentials = login.safeParse(data);
     if (!credentials.success) return json({ error: "Enter valid sign-in details." }, 400);
     if (!await rateLimit("signin", 8, 60)) return json({ error: "Too many attempts. Try again in one minute." }, 429);
-    const { username, password, totp } = credentials.data;
+    const { username, password } = credentials.data;
     const isAdmin = username === adminUsername();
     const viewer = isAdmin ? undefined : await viewerCredential(username.toLowerCase());
     const digest = viewer?.passwordHash ?? await adminPasswordHash();
-    if (!digest || !await passwordMatches(password, digest) || (!isAdmin && !viewer) || (isAdmin && !await checkTotp(totp))) {
+    if (!digest || !await passwordMatches(password, digest) || (!isAdmin && !viewer)) {
       await audit("Sign-in rejected", "Invalid credentials");
       return json({ error: "Invalid sign-in details." }, 401);
     }

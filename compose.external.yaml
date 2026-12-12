@@ -6,7 +6,6 @@ x-otpilot: &otpilot
     OTPILOT_ADMIN_USER: ${OTPILOT_ADMIN_USER:-admin}
     OTPILOT_ADMIN_HASH: ${OTPILOT_ADMIN_HASH:?Set the OTPilot admin bcrypt hash}
     OTPILOT_KEY: ${OTPILOT_KEY:?Set the OTPilot encryption key}
-    OTPILOT_TOTP_SECRET: ${OTPILOT_TOTP_SECRET:-}
     DATABASE_URL: ${DATABASE_URL:?Set the external MySQL connection URL}
     REDIS_URL: ${REDIS_URL:?Set the external Redis connection URL}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

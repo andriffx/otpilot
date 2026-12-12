@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { compare } from "bcryptjs";
 import { storedAdminPassword, viewerCredential } from "./access-store.ts";
 import { cache } from "./store.ts";
@@ -48,33 +48,6 @@ export async function adminPasswordHash() {
 export async function passwordMatches(password: string, suppliedHash?: string) {
   const digest = suppliedHash ?? await adminPasswordHash();
   return Boolean(digest && Buffer.byteLength(password) <= 72 && await compare(password, digest));
-}
-
-export async function checkTotp(code: string) {
-  const secret = process.env.OTPILOT_TOTP_SECRET;
-  if (!secret) return true;
-  if (!/^\d{6}$/.test(code)) return false;
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const char of secret.toUpperCase().replace(/[\s=]/g, "")) {
-    const index = alphabet.indexOf(char);
-    if (index < 0) return false;
-    bits += index.toString(2).padStart(5, "0");
-  }
-  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
-  if (key.length < 16) return false;
-  const current = Math.floor(Date.now() / 30_000);
-  for (const index of [0, -1, 1]) {
-    const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(current + index));
-    const digest = createHmac("sha1", key).update(counter).digest();
-    const offset = digest[digest.length - 1] & 15;
-    const number = (digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-    if (timingSafeEqual(Buffer.from(code), Buffer.from(String(number).padStart(6, "0")))) {
-      return (await (await cache()).set(redisKey(`totp:used:${current + index}`), "1", { EX: 95, NX: true })) === "OK";
-    }
-  }
-  return false;
 }
 
 export function origin() {

@@ -154,7 +154,7 @@ Requirements:
 - Login rate limiting.
 - Session expiration.
 - Logout.
-- Dukungan autentikasi tambahan melalui TOTP atau Passkey.
+- Dukungan autentikasi tambahan melalui Passkey.
 - Autentikasi aplikasi harus independen dari mailbox yang dikelola.
 
 Priority: P0

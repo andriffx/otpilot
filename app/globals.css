@@ -295,3 +295,6 @@ kbd { margin-left: auto; border: 1px solid var(--border); padding: 2px 4px; bord
   .list-row .actions { width: 100%; justify-content: flex-start; }
   .form-pair { grid-template-columns: minmax(0,1fr); }
 }
+
+.viewer-page { background: radial-gradient(ellipse at 50% 15%, var(--selected), transparent 65%), var(--bg); }
+.viewer-panel { width: min(100%, 560px); box-shadow: 0 20px 52px #15173214; }

@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { audit, cache, isDemo, mailbox, mailboxByEmail, newestMessage, settings } from "../../../lib/store";
+import { audit, cache, isDemo, mailbox, mailboxByEmail, newestMessage, queueMailboxRefresh, settings } from "../../../lib/store";
 import { redisKey } from "../../../lib/storage-config";
 import { authorized, hash, json, rateLimit, sameOrigin, sessionCookie, sessionUser } from "../../../lib/security";
 import type { Account } from "../../../lib/model";
@@ -44,12 +44,22 @@ export async function POST(request: Request) {
     const user = await sessionUser((await cookies()).get(sessionCookie)?.value);
     if (user?.role !== "viewer") return json({ error: "Sign in as a view-only user to continue." }, 401);
     if (!await rateLimit(`lookup:viewer:${hash(user.username)}`, 30, 60)) return json({ error: "Too many requests." }, 429);
-    const input = z.object({ email: z.string().trim().toLowerCase().max(254).pipe(z.email()) })
-      .safeParse(await request.json().catch(() => null));
-    if (!input.success) return json({ error: "Enter a valid email address." }, 400);
-    const account = await mailboxByEmail(input.data.email);
+    const input = z.object({
+      email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+      start: z.enum(["refresh", "wait"]).optional(),
+      after: z.int().nonnegative().default(0),
+    }).safeParse(await request.json().catch(() => null));
+    if (!input.success) return json({ error: "Invalid email or lookup options." }, 400);
+    const { email, start, after } = input.data;
+    const startedAt = Date.now();
+    const account = await mailboxByEmail(email);
     if (!account || !user.accountIds.includes(account.id)) return json({ error: "This email is unavailable to your account." }, 404);
-    const result = await latestCode(account, "", 0, user.username);
+    if ((start || after > 0) && account.enabled && account.status === "Connected" &&
+      await (await cache()).set(redisKey(`viewer:refresh:${account.id}`), "1", { NX: true, EX: 15 })) {
+      await queueMailboxRefresh(account.id);
+    }
+    if (start === "wait") return json({ after: startedAt, timeout: (await settings()).timeout });
+    const result = await latestCode(account, "", after, user.username);
     return json(result?.code ? { code: result.code, expiresAt: result.expiresAt } : null);
   } catch { return json({ error: "Verification codes are temporarily unavailable." }, 503); }
 }

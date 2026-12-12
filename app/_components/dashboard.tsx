@@ -12,11 +12,13 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Controller, useForm } from "react-hook-form";
 import { type Account, type Dashboard, type Lookup, type Message, type Rule, type Settings, providers } from "../../lib/model";
 import { detectOtp, latestOtp } from "../../lib/otp";
+import { pollLookup, refreshSeconds } from "../../lib/lookup-window";
 import { oauthProblem } from "../../lib/oauth-result";
 import { Badge, Button, cn, Input } from "./ui";
 import { WorkspaceSelect } from "./workspace-select";
 import { AdminAccess } from "./admin-access";
 import { request } from "./request";
+import { LookupProgress } from "./lookup-progress";
 
 const nav = [
   { name: "Overview", icon: LayoutDashboard },
@@ -84,7 +86,7 @@ export function Brand({ name = "OTPilot" }: { name?: string }) {
 }
 
 export function Login({ connection }: { connection?: string }) {
-  const form = useForm<{ username: string; password: string; totp: string }>();
+  const form = useForm<{ username: string; password: string }>();
   const [error, setError] = useState(oauthProblem(connection));
   return <main className="login-page"><section className="panel login-panel"><Brand /><h1>Sign in</h1><p>Sign in to access verification codes.</p>
     <form className="fields" onSubmit={form.handleSubmit(async (data) => {
@@ -93,7 +95,6 @@ export function Login({ connection }: { connection?: string }) {
     })}>
       <label>Username<Input autoComplete="username" required {...form.register("username")} /></label>
       <label>Password<Input autoComplete="current-password" type="password" required {...form.register("password")} /></label>
-      <label>Authenticator code <small>(if enabled)</small><Input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" {...form.register("totp")} /></label>
       {error && <p role="alert" className="form-error">{error}</p>}
       <Button variant="primary" type="submit" disabled={form.formState.isSubmitting}>Sign in <ArrowRight size={16} /></Button>
     </form>
@@ -120,6 +121,7 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
   const [groupFilter, setGroupFilter] = useState("");
   const [response, setResponse] = useState<{ key: string; item: Lookup | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [refreshCheck, setRefreshCheck] = useState<{ key: string; startedAt: number } | null>(null);
   const [after, setAfter] = useState(0);
   const [demoCode, setDemoCode] = useState<{ item: Lookup } | null>(null);
   const [wait, setWait] = useState<number | null>(null);
@@ -144,6 +146,8 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
   const waitDeadline = wait === null ? null : wait + data.settings.timeout * 1000;
   const waiting = waitDeadline !== null && now < waitDeadline;
   const timedOut = waitDeadline !== null && !waiting;
+  const checkStarted = !timedOut && refreshCheck?.key === key ? refreshCheck.startedAt : null;
+  const refreshRevision = checkStarted === null ? refresh : 0;
   const lookupEnabled = Boolean(account?.enabled && account?.provider !== "Proton Mail" && account?.status !== "Disconnected");
   const latest = lookupEnabled && demo ? latestOtp(data.messages.filter((message) =>
     message.accountId === selected && (!service || message.service === service)), after, now) : null;
@@ -207,23 +211,47 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
   }, [demo]);
 
   useEffect(() => {
-    if (demo || page !== "OTP Lookup" || !selected || timedOut || waitCancelled || !lookupEnabled) return;
-    let active = true;
+    if (page !== "OTP Lookup" || !selected || timedOut || waitCancelled || !lookupEnabled) return;
+    if (demo) {
+      if (checkStarted === null) return;
+      const timer = setTimeout(() => setRefreshCheck(null), Math.max(0, checkStarted + refreshSeconds * 1000 - Date.now()));
+      return () => clearTimeout(timer);
+    }
+    const controller = new AbortController();
     const params = new URLSearchParams({ id: selected, service, after: String(after) });
-    void request<Lookup | null>(`/api/lookup?${params}`).then((item) => {
-      if (!active || (waitDeadline !== null && Date.now() >= waitDeadline)) return;
+    const check = () => request<Lookup | null>(`/api/lookup?${params}`, undefined,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+    const result = checkStarted === null ? check() : pollLookup(check, checkStarted + refreshSeconds * 1000, controller.signal);
+    void result.then((item) => {
+      if (controller.signal.aborted || (waitDeadline !== null && Date.now() >= waitDeadline)) return;
       setResponse({ key, item });
       if (item?.code && waitDeadline !== null) setWait(null);
-    }).catch((error: Error) => { if (active) { setResponse({ key, item: null }); setProblem(error.message); } });
-    return () => { active = false; };
-  }, [demo, page, selected, service, after, refresh, key, waitDeadline, timedOut, waitCancelled, lookupEnabled]);
+    }).catch((error: Error) => {
+      if (!controller.signal.aborted) { setResponse({ key, item: null }); setProblem(error.message); }
+    }).finally(() => {
+      if (checkStarted !== null && !controller.signal.aborted) setRefreshCheck(null);
+    });
+    return () => controller.abort();
+  }, [demo, page, selected, service, after, refreshRevision, key, waitDeadline, timedOut, waitCancelled, lookupEnabled, checkStarted]);
 
   function navigate(target: Page) {
-    setPage(target); setQuery(""); setModal(null); setProblem(""); setMobile(false);
+    setPage(target); setQuery(""); setModal(null); setProblem(""); setMobile(false); setRefreshCheck(null);
   }
 
   function select(id: string, filter = "") {
     navigate("OTP Lookup"); setSelected(id); setService(filter); setWait(null); setWaitCancelled(false); setAfter(0); setCopied(false);
+  }
+
+  function refreshInbox(id: string) {
+    const startedAt = Date.now();
+    setNow(startedAt);
+    if (!waiting) {
+      setAfter(0);
+      setWait(null);
+      setWaitCancelled(false);
+    }
+    setRefreshCheck({ key: JSON.stringify([id, service, waiting ? after : 0]), startedAt });
+    void mutate({ op: "refresh", id }, demo ? "Demo inbox refreshed." : "Refresh queued.", false);
   }
 
   function open(kind: Modal) {
@@ -431,22 +459,24 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
             <div className="section-title"><KeyRound size={19} /><div><h2>Latest verification code</h2><p>{account?.email || "Select an email account to get started."}</p></div></div>
             {account?.provider === "Proton Mail" ? <><StatusBadge status="Manual Access" /><Empty icon={Shield} title="Open your Proton inbox">This account is available through its official inbox.</Empty><a className="button primary" href={inboxUrl} target="_blank" rel="noreferrer">Open Proton Mail <ExternalLink size={16} /></a></>
               : account && <>
-                <div className="lookup-tools"><WorkspaceSelect label="Filter by service" options={services} value={service} emptyLabel="All services" className="w-fit min-w-35" onValueChange={(value) => { setService(value); setWait(null); setWaitCancelled(false); setAfter(0); setCopied(false); }} />
-                  <Button disabled={working} onClick={() => void mutate({ op: "refresh", id: account.id }, demo ? "Demo inbox refreshed." : "Refresh queued.", false)}><RefreshCw size={15} />Refresh</Button></div>
+                <div className="lookup-tools"><WorkspaceSelect label="Filter by service" options={services} value={service} emptyLabel="All services" className="w-fit min-w-35" onValueChange={(value) => { setService(value); setWait(null); setWaitCancelled(false); setAfter(0); setCopied(false); setRefreshCheck(null); }} />
+                  <Button disabled={working || checkStarted !== null || !lookupEnabled} onClick={() => refreshInbox(account.id)}><RefreshCw size={15} />Refresh</Button></div>
                 {(account.status !== "Connected" || !data.worker || !account.enabled || !account.lastSync || now - account.lastSync > Math.max(90, data.settings.interval * 3) * 1000) &&
                   <div className="callout amber"><CircleAlert size={16} /><span>Sync may be stale. Check the mailbox connection for the latest message.</span></div>}
-                {item ? <div className="otp-card">
+                {checkStarted !== null && !timedOut && !waitCancelled && !(demo && item?.code) ?
+                  <LookupProgress duration={refreshSeconds} elapsed={Math.min(refreshSeconds, Math.max(0, Math.floor((now - checkStarted) / 1000)))} />
+                : item ? <div className="otp-card">
                   <div className="identity"><ServiceIcon service={item.service} /><div><strong>{item.service}</strong><small>{item.sender} · {item.from}</small></div></div>
                   <div className="code-line"><strong>{item.code || "—"}</strong>{item.code && <Button variant="primary" onClick={() => void copy(item.code!)}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copied" : "Copy code"}</Button>}</div>
                   <p>{item.ambiguous ? "Multiple or unreadable candidates. Check the original email." : item.code ? "Provider expiration unknown" : "This code is unavailable. Check the original email."}</p>
                   <dl><div><dt>Received</dt><dd title={stamp(item.receivedAt, data.settings.timezone)}>{ago(item.receivedAt, now)}</dd></div><div><dt>Subject</dt><dd>{item.subject}</dd></div><div><dt>Last sync</dt><dd>{account.lastSync ? ago(account.lastSync, now) : "Never"}</dd></div></dl>
                 </div> : waiting ? <Empty icon={Clock3} title="Waiting for a new code">{Math.max(0, Math.floor((now - (wait ?? now)) / 1000))} seconds elapsed.{demo && " Refresh to simulate a new message."}</Empty>
                   : timedOut || waitCancelled ? <Empty icon={Clock3} title={waitCancelled ? "Waiting cancelled" : "Waiting timed out"}>Start a new wait or return to the latest code.</Empty>
-                  : <Empty icon={KeyRound} title={!demo && response?.key !== key ? "Looking up the latest code…" : "No recent verification code"}>New messages appear here after synchronization.</Empty>}
+                  : <Empty icon={KeyRound} title={!demo && response?.key !== key ? "Looking up the latest code…" : "No active verification code found."}>New messages appear here after synchronization.</Empty>}
                 <div className="actions">
-                  {waiting ? <Button onClick={() => { setWait(null); setWaitCancelled(true); }}>Cancel waiting</Button> :
-                    <Button onClick={() => { const time = Date.now(); setNow(time); setWait(time); setWaitCancelled(false); setAfter(time); setCopied(false); }}><Clock3 size={15} />Wait for new OTP</Button>}
-                  {after > 0 && !waiting && <Button variant="ghost" onClick={() => { setAfter(0); setWait(null); setWaitCancelled(false); }}>Show latest</Button>}
+                  {waiting ? <Button onClick={() => { setWait(null); setWaitCancelled(true); setRefreshCheck(null); }}>Cancel waiting</Button> :
+                    <Button disabled={checkStarted !== null && !timedOut} onClick={() => { const time = Date.now(); setNow(time); setWait(time); setWaitCancelled(false); setAfter(time); setCopied(false); setRefreshCheck(null); }}><Clock3 size={15} />Wait for new OTP</Button>}
+                  {after > 0 && !waiting && <Button variant="ghost" onClick={() => { setAfter(0); setWait(null); setWaitCancelled(false); setRefreshCheck(null); }}>Show latest</Button>}
                 </div>
               </>}
             {!account && <Empty icon={KeyRound} title="No account selected">Choose an account to view its latest verification message.</Empty>}

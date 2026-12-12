@@ -26,7 +26,7 @@ Buka http://localhost:3000 dan login dengan nama pengguna `admin` serta kata san
     docker compose ps
     curl --fail http://localhost:3000/api/health
 
-`.env` berisi rahasia aplikasi. Simpan secara privat. Untuk autentikasi tambahan, isi `OTPILOT_TOTP_SECRET` dengan secret base32, lalu tambahkan ke aplikasi autentikator sebagai TOTP enam digit dengan interval 30 detik.
+`.env` berisi rahasia aplikasi. Simpan secara privat.
 
 Untuk deployment di luar localhost, atur `OTPILOT_URL` sesuai origin di browser dan gunakan reverse proxy HTTPS di jaringan privat. Teruskan permintaan ke `127.0.0.1:3000`, pertahankan header `Host`, nonaktifkan buffering untuk `/api/events`, batasi ukuran isi permintaan, dan nonaktifkan pencatatan query string pada callback OAuth. Compose hanya membuka port layanan web pada alamat loopback host. Port PostgreSQL dan Redis tidak dipublikasikan.
 
@@ -98,7 +98,7 @@ Siapkan `.env.external` seperti di atas. Gunakan `OTPILOT_KEY` dari instalasi la
 
 - Buka **Settings → Change admin password**, lalu isi password lama dan password baru. Password baru disimpan dalam bentuk hash di database dan tetap berlaku setelah redeploy selama database yang sama digunakan. Setelah diganti, semua sesi admin perlu login ulang. `OTPILOT_ADMIN_HASH` dipakai untuk login awal.
 - Buka **Settings → View-only users**. Isi username dan password pengguna (minimal 8 karakter), centang email yang boleh diakses, lalu konfirmasi dengan password admin dan klik **Add user**.
-- Pengguna login di alamat OTPilot yang sama. Di halaman **OTP Lookup**, masukkan alamat email yang diizinkan dan klik **Look up code**. Kode aktif terbaru tampil di bawah kolom pencarian.
+- Pengguna login di alamat OTPilot yang sama. Di halaman **OTP Lookup**, masukkan alamat email yang diizinkan lalu klik **Check inbox** untuk mengecek kode aktif hingga 6 detik, atau **Wait for new OTP** untuk menunggu kode yang masuk setelah pencarian dimulai. Kode tampil di bawah kolom email.
 - Untuk mencabut akses, klik **Revoke** di samping username dan konfirmasi dengan password admin.
 
 ## Menghubungkan kotak masuk
