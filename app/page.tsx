@@ -1,14 +1,16 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { cookies } from "next/headers";
-import Workspace, { Login } from "./_components/dashboard";
+import Workspace from "./_components/dashboard";
+import { Login } from "./_components/login";
+import { SplashScreen } from "./_components/splash-screen";
 import ViewerLookup from "./_components/viewer-lookup";
 import { demoDashboard } from "../lib/demo";
 import { sessionUser, sessionCookie } from "../lib/security";
 import { isDemo, readDashboard } from "../lib/store";
 
 export default function Home(props: PageProps<"/">) {
-  return <Suspense fallback={<main className="login-page"><p role="status">Loading workspace…</p></main>}><PrivateWorkspace {...props} /></Suspense>;
+  return <Suspense fallback={<SplashScreen />}><PrivateWorkspace {...props} /></Suspense>;
 }
 
 async function PrivateWorkspace({ searchParams }: PageProps<"/">) {

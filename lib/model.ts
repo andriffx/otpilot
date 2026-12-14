@@ -1,3 +1,5 @@
+import { defaultTheme } from "./theme.ts";
+
 export const providers = ["Gmail", "Outlook", "Yahoo Mail", "Proton Mail", "Custom IMAP"] as const;
 export type Provider = typeof providers[number];
 export type Status = "Connected" | "Disconnected" | "Authentication Required" | "Rate Limited" | "Connection Error" | "Manual Access" | "Disabled" | "Syncing";
@@ -60,6 +62,6 @@ export type Dashboard = {
   worker: boolean;
 };
 export const defaults: Settings = {
-  name: "OTPilot", timezone: "UTC", theme: "Light", interval: 30, retention: 300,
+  name: "OTPilot", timezone: "UTC", theme: defaultTheme, interval: 30, retention: 300,
   timeout: 90, session: 60, logDays: 30, notify: false,
 };

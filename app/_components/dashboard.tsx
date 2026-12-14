@@ -3,22 +3,23 @@
 import {
   Activity, ArrowRight, ArrowUpRight, Check, ChevronRight, CircleAlert, CircleCheck,
   Clock3, Command, Copy, ExternalLink, Fingerprint, GitBranch, Inbox, KeyRound, LayoutDashboard, ListFilter, LockKeyhole,
-  LogOut, Mail, Menu, Moon, Plus, RefreshCw, Search, Settings as SettingsIcon, Shield, ShieldCheck, SlidersHorizontal,
+  LogOut, Mail, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon, Shield, ShieldCheck, SlidersHorizontal,
   Sun, Unplug, X, Zap, type LucideIcon,
 } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { type Account, type Dashboard, type Lookup, type Message, type Rule, type Settings, providers } from "../../lib/model";
 import { detectOtp, latestOtp } from "../../lib/otp";
 import { pollLookup, refreshSeconds } from "../../lib/lookup-window";
+import { themeOptions } from "../../lib/theme";
 import { oauthProblem } from "../../lib/oauth-result";
 import { Badge, Button, cn, Input } from "./ui";
 import { WorkspaceSelect } from "./workspace-select";
 import { AdminAccess } from "./admin-access";
 import { request } from "./request";
 import { LookupProgress } from "./lookup-progress";
+import { Brand } from "./brand";
+import { setWorkspaceTheme, ThemePicker, useWorkspaceTheme } from "./workspace-theme";
 
 const nav = [
   { name: "Overview", icon: LayoutDashboard },
@@ -81,31 +82,6 @@ function Empty({ icon: Icon = Inbox, title, children }: { icon?: LucideIcon; tit
   return <div className="empty"><span className="empty-icon"><Icon size={22} /></span><strong>{title}</strong>{children && <p>{children}</p>}</div>;
 }
 
-export function Brand({ name = "OTPilot" }: { name?: string }) {
-  return <div className="brand"><span className="brand-icon"><Image src="/otpilot-logo.png" alt="" width={34} height={34} unoptimized /></span><span>{name}</span></div>;
-}
-
-export function Login({ connection }: { connection?: string }) {
-  const form = useForm<{ username: string; password: string }>();
-  const [error, setError] = useState(oauthProblem(connection));
-  return <main className="login-page"><section className="panel login-panel"><Brand /><h1>Sign in</h1><p>Sign in to access verification codes.</p>
-    <form className="fields" onSubmit={form.handleSubmit(async (data) => {
-      setError("");
-      try { await request("/api/session", data); window.location.reload(); } catch (error) { setError((error as Error).message); }
-    })}>
-      <label>Username<Input autoComplete="username" required {...form.register("username")} /></label>
-      <label>Password<Input autoComplete="current-password" type="password" required {...form.register("password")} /></label>
-      {error && <p role="alert" className="form-error">{error}</p>}
-      <Button variant="primary" type="submit" disabled={form.formState.isSubmitting}>Sign in <ArrowRight size={16} /></Button>
-    </form>
-    <nav aria-label="Informasi OTPilot" lang="id" className="mt-5 flex flex-wrap gap-x-3 gap-y-2 border-t border-border pt-4 text-xs text-muted-foreground">
-      <Link href="/about" className="underline underline-offset-4">Tentang</Link>
-      <Link href="/privacy" className="underline underline-offset-4">Privasi</Link>
-      <Link href="/terms" className="underline underline-offset-4">Ketentuan</Link>
-    </nav>
-  </section></main>;
-}
-
 export default function Workspace({ initial, initialNow, demo, connection }: { initial: Dashboard; initialNow: number; demo: boolean; connection?: string }) {
   const [data, setData] = useState(initial);
   const [page, setPage] = useState<Page>("Overview");
@@ -132,7 +108,7 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
   const [mobile, setMobile] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [theme, setTheme] = useState<Settings["theme"]>(initial.settings.theme);
+  const theme = useWorkspaceTheme(initial.settings.theme);
   const [activityFilter, setActivityFilter] = useState("");
   const [testResult, setTestResult] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -164,10 +140,6 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme.toLowerCase();
-  }, [theme]);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -324,7 +296,7 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
           if (code) setData((previous) => ({ ...previous, messages: [metadata, ...previous.messages] }));
         }
       }
-      if (action.op === "settings") setTheme(action.settings.theme);
+      if (action.op === "settings") setWorkspaceTheme(action.settings.theme);
       setRefresh((value) => value + 1);
       if (close) setModal(null);
       setNotice(success);
@@ -393,7 +365,7 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
       <header className="topbar">
         <div className="breadcrumb"><Button variant="ghost" className="square mobile-menu" aria-label="Open navigation" onClick={() => setMobile(true)}><Menu size={20} /></Button><span>Workspace</span><ChevronRight size={14} /><strong>{page}</strong></div>
         <div className="top-actions"><Button className="command-button" onClick={() => { setPalette(""); open("palette"); }}><Search size={16} /><span>Search anything...</span><kbd><Command size={11} /> K</kbd></Button>
-          <Button className="square theme-toggle" variant="ghost" aria-label="Toggle theme" onClick={() => setTheme(theme === "Dark" ? "Light" : "Dark")}>{theme === "Dark" ? <Sun size={18} /> : <Moon size={18} />}</Button>
+          <ThemePicker theme={theme} />
         </div>
       </header>
 
@@ -560,7 +532,7 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
         <div className="palette-results">
           {nav.filter((link) => link.name.toLowerCase().includes(palette.toLowerCase())).map(({ name, icon: Icon }) => <button className="palette-row" key={name} onClick={() => navigate(name)}><Icon size={17} />{name}<ArrowRight size={14} /></button>)}
           {[{ label: "Add email account", icon: Plus, action: addAccount },
-            { label: "Toggle theme", icon: Sun, action: () => { setTheme(theme === "Dark" ? "Light" : "Dark"); setModal(null); } },
+            { label: "Cycle theme", icon: Sun, action: () => { setWorkspaceTheme(themeOptions[(themeOptions.indexOf(theme) + 1) % themeOptions.length]); setModal(null); } },
             ...(account ? [{ label: "Refresh selected account", icon: RefreshCw, action: () => void mutate({ op: "refresh", id: account.id }, "Refresh queued.") }] : []),
           ].filter((entry) => entry.label.toLowerCase().includes(palette.toLowerCase())).map(({ label, icon: Icon, action }) =>
             <button className="palette-row" key={label} onClick={action}><Icon size={17} />{label}<ArrowRight size={14} /></button>)}
@@ -626,7 +598,7 @@ function SettingsPanel({ settings, working, onSave }: { settings: Settings; work
     <section className="panel page-panel fields"><div className="section-title"><SettingsIcon size={19} /><div><h2>Workspace</h2><p>General and display preferences.</p></div></div>
       <label>Application name<Input required maxLength={80} {...form.register("name")} /></label>
       <label>Timezone<Input required {...form.register("timezone")} placeholder="Asia/Makassar" /></label>
-      <label>Theme<Controller name="theme" control={form.control} render={({ field }) => <WorkspaceSelect label="Theme" options={["Light", "Dark", "System"]} value={field.value} onValueChange={field.onChange} onBlur={field.onBlur} />} /></label>
+      <label>Theme<Controller name="theme" control={form.control} render={({ field }) => <WorkspaceSelect label="Theme" options={themeOptions} value={field.value} onValueChange={field.onChange} onBlur={field.onBlur} />} /></label>
       <label className="check"><input type="checkbox" {...form.register("notify")} />Notify in the workspace when a verification message arrives</label>
     </section>
     <section className="panel page-panel fields"><div className="section-title"><Fingerprint size={19} /><div><h2>Security & synchronization</h2><p>Code retention and mailbox polling.</p></div></div>

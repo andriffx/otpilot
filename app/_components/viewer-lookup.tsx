@@ -3,7 +3,7 @@
 import { Check, Clock3, Copy, KeyRound, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { pollLookup, refreshSeconds } from "../../lib/lookup-window";
-import { Brand } from "./dashboard";
+import { Brand } from "./brand";
 import { LookupProgress } from "./lookup-progress";
 import { request } from "./request";
 import { Button, Input } from "./ui";
