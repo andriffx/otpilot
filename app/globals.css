@@ -364,20 +364,29 @@ kbd { margin-left: auto; border: 1px solid var(--border); padding: 2px 4px; bord
 .auth-footer nav { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .auth-footer > span { white-space: nowrap; }
 .auth-footer a:hover { color: var(--primary-text); text-decoration: underline; text-underline-offset: 4px; }
-.splash-screen { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.startup-splash { position: fixed; inset: 0; z-index: 100; }
+.startup-splash + .startup-content { visibility: hidden; }
+.splash-page {
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at 50% 44%, var(--selected), transparent 55%),
+    var(--bg);
+}
+.splash-screen { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .splash-mark {
   display: grid;
   place-items: center;
-  width: 86px;
-  height: 86px;
-  margin-bottom: 7px;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 14px;
   border: 1px solid var(--border);
-  border-radius: 24px;
+  border-radius: 22px;
   background: var(--panel);
-  box-shadow: 0 12px 32px #35276826;
+  box-shadow: 0 0 0 9px color-mix(in srgb, var(--panel) 50%, transparent), 0 16px 44px #35276835;
 }
-.splash-screen strong { font-size: 26px; letter-spacing: -.04em; }
-.splash-track { width: 132px; height: 4px; margin-top: 10px; overflow: hidden; border-radius: 10px; background: var(--border); }
+.splash-screen strong { font-size: 30px; line-height: 1.1; letter-spacing: -.045em; }
+.splash-screen p { font-size: 13px; }
+.splash-track { width: 144px; height: 3px; margin-top: 12px; overflow: hidden; border-radius: 10px; background: var(--border); }
 .splash-track span { display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
   .splash-track span { animation: splash-loading 1.2s ease-in-out infinite alternate; }
