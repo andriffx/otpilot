@@ -37,6 +37,14 @@ test("reads a standalone code above its verification instructions", () => {
     "If you did not request this passcode, please reset your password.",
   ].join("\r\n");
   assert.equal(detectOtp({ ...email, body }, [rule])?.code, "012345");
+  assert.equal(detectOtp({ ...email, body }, [rule])?.providerTtlSeconds, 900);
   assert.equal(detectOtp({ ...email, body, from: "login@fake-example.com" }, [rule]), null);
   assert.equal(detectOtp({ ...email, body: "Use the 6-digit code above to verify your identity.\n012345" }, [rule])?.code, null);
+});
+
+test("uses an explicit and consistent expiration from the email", () => {
+  const body = `${email.body}. This code expires in 30 seconds.`;
+  assert.equal(detectOtp({ ...email, body }, [rule])?.providerTtlSeconds, 30);
+  assert.equal(detectOtp({ ...email, body: `${body} It will expire in 15 minutes.` }, [rule])?.providerTtlSeconds, undefined);
+  assert.equal(detectOtp(email, [rule])?.providerTtlSeconds, undefined);
 });

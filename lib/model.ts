@@ -37,6 +37,7 @@ export type Message = {
   subject: string;
   receivedAt: number;
   expiresAt: number;
+  providerTtlSeconds?: number;
   ambiguous: boolean;
 };
 export type Lookup = Message & { code: string | null };

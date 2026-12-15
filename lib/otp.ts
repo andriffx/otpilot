@@ -4,6 +4,15 @@ export type Mail = {
   id: string; from: string; sender: string; subject: string; body: string; receivedAt: number;
 };
 
+function providerTtl(body: string) {
+  const durations = new Set<number>();
+  const pattern = /\b(?:it|(?:this|the|your)\s+(?:verification\s+)?(?:code|passcode|otp))\s+(?:will\s+expire|expires)\s+in\s+([1-9]\d{0,3})\s+(seconds?|minutes?)\b/gi;
+  for (const [, amount, unit] of body.matchAll(pattern)) {
+    durations.add(Number(amount) * (unit.toLowerCase().startsWith("minute") ? 60 : 1));
+  }
+  return durations.size === 1 ? [...durations][0] : undefined;
+}
+
 export function detectOtp(mail: Mail, rules: Rule[]) {
   const from = mail.from.toLowerCase();
   const matching = rules.filter(({ enabled, sender, domain, keywords }) => {
@@ -20,7 +29,8 @@ export function detectOtp(mail: Mail, rules: Rule[]) {
   const alphabet = rule.format === "numeric" ? "0-9" : "A-Z0-9";
   const pattern = new RegExp(`(?<![A-Z0-9])[${alphabet}]{${rule.length}}(?![A-Z0-9])`, "gi");
   const standalone = new RegExp(`^[${alphabet}]{${rule.length}}$`, "i");
-  const bodyLines = mail.body.slice(0, 64_000).split("\n").map((line) => line.trim()).filter(Boolean);
+  const body = mail.body.slice(0, 64_000);
+  const bodyLines = body.split("\n").map((line) => line.trim()).filter(Boolean);
   const text = [mail.subject, ...bodyLines];
   const candidates = new Set<string>();
   for (let index = 0; index < text.length; index++) {
@@ -36,7 +46,8 @@ export function detectOtp(mail: Mail, rules: Rule[]) {
       if (rule.format === "numeric" || /\d/.test(candidate)) candidates.add(candidate);
     }
   }
-  return { rule, code: candidates.size === 1 ? [...candidates][0] : null };
+  if (candidates.size !== 1) return { rule, code: null };
+  return { rule, code: [...candidates][0], providerTtlSeconds: providerTtl(body) };
 }
 
 export function latestOtp<T extends { id: string; receivedAt: number; expiresAt: number }>(

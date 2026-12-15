@@ -33,15 +33,15 @@ async function synchronize(account: Account, sealed: string, config: Settings, a
       if (!Number.isFinite(item.receivedAt) || item.receivedAt < since || item.receivedAt > Date.now()) return [];
       const result = detectOtp(item, activeRules);
       if (!result) return [];
-      const { rule, code } = result;
+      const { rule, code, providerTtlSeconds } = result;
       const id = hash(`${accountId}:${item.id}`);
-      const expiresAt = item.receivedAt + Math.min(config.retention, rule.retention) * 1000;
+      const expiresAt = item.receivedAt + Math.min(config.retention, rule.retention, providerTtlSeconds ?? Infinity) * 1000;
       const alphabet = rule.format === "numeric" ? "0-9" : "A-Z0-9";
       const candidates = new RegExp(`(?<![A-Z0-9])[${alphabet}]{${rule.length}}(?![A-Z0-9])`, "gi");
       const metadata: Message = {
         id, accountId, service: rule.service, sender: item.sender.replace(candidates, "•••").slice(0, 100),
         from: item.from.replace(candidates, "•••").slice(0, 254), subject: item.subject.replace(candidates, "•••").slice(0, 180),
-        receivedAt: item.receivedAt, expiresAt, ambiguous: code === null,
+        receivedAt: item.receivedAt, expiresAt, providerTtlSeconds, ambiguous: code === null,
       };
       return [{ metadata, code }];
     });

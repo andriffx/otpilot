@@ -58,6 +58,14 @@ function stamp(time: number, zone: string) {
   return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "medium", timeZone: zone }).format(time);
 }
 
+function expirationLabel(seconds?: number) {
+  if (seconds === undefined) return "Provider expiration unknown";
+  const inMinutes = seconds % 60 === 0;
+  const duration = inMinutes ? seconds / 60 : seconds;
+  const unit = inMinutes ? "minute" : "second";
+  return `Email states a validity of ${duration} ${unit}${duration === 1 ? "" : "s"}.`;
+}
+
 function ProviderIcon({ provider }: { provider: Account["provider"] }) {
   if (provider === "Gmail") return <span className="provider-icon gmail"><Mail size={16} strokeWidth={2.4} /></span>;
   if (provider === "Outlook") return <span className="provider-icon outlook"><Mail size={16} strokeWidth={2.4} /></span>;
@@ -440,7 +448,7 @@ export default function Workspace({ initial, initialNow, demo, connection }: { i
                 : item ? <div className="otp-card">
                   <div className="identity"><ServiceIcon service={item.service} /><div><strong>{item.service}</strong><small>{item.sender} · {item.from}</small></div></div>
                   <div className="code-line"><strong>{item.code || "—"}</strong>{item.code && <Button variant="primary" onClick={() => void copy(item.code!)}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copied" : "Copy code"}</Button>}</div>
-                  <p>{item.ambiguous ? "Multiple or unreadable candidates. Check the original email." : item.code ? "Provider expiration unknown" : "This code is unavailable. Check the original email."}</p>
+                  <p>{item.ambiguous ? "Multiple or unreadable candidates. Check the original email." : item.code ? expirationLabel(item.providerTtlSeconds) : "This code is unavailable. Check the original email."}</p>
                   <dl><div><dt>Received</dt><dd title={stamp(item.receivedAt, data.settings.timezone)}>{ago(item.receivedAt, now)}</dd></div><div><dt>Subject</dt><dd>{item.subject}</dd></div><div><dt>Last sync</dt><dd>{account.lastSync ? ago(account.lastSync, now) : "Never"}</dd></div></dl>
                 </div> : waiting ? <Empty icon={Clock3} title="Waiting for a new code">{Math.max(0, Math.floor((now - (wait ?? now)) / 1000))} seconds elapsed.{demo && " Refresh to simulate a new message."}</Empty>
                   : timedOut || waitCancelled ? <Empty icon={Clock3} title={waitCancelled ? "Waiting cancelled" : "Waiting timed out"}>Start a new wait or return to the latest code.</Empty>

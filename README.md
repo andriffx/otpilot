@@ -236,6 +236,8 @@ Buat aturan bernama **Starlink OTP** dengan **Service name** `Starlink`, **Code 
 
 Untuk mencoba **Test rule**, masukkan subjek sebenarnya di baris pertama kolom **Simulated message**, lalu gunakan kode sintetis di baris sendiri. Tambahkan kalimat `Use the 6-digit code above to verify your identity.` di bawah kode. OTPilot menampilkan kode yang cocok melalui **OTP Lookup**, dengan retensi sesuai aturan dan batas aplikasi.
 
+Jika email memuat kalimat seperti `It will expire in 15 minutes.`, **OTP Lookup** menampilkan durasi yang disebutkan pengirim. OTPilot menyimpan kode hingga batas terpendek antara durasi tersebut, retensi rule, dan retensi aplikasi.
+
 ## Pemeriksaan
 
 Jalankan `npm test`, `npm run lint`, `npx tsc --noEmit`, dan `npm run build`. Pengujian dengan kotak masuk sungguhan memerlukan kredensial akun yang sah, persetujuan penyedia, serta layanan PostgreSQL dan Redis yang berjalan. Lihat kriteria penerimaan dan tahapan pengembangan di [PRD.md](PRD.md).
